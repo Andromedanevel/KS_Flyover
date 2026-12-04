@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Smoother on busy screensavers (rain, moving clouds): the overlay now covers only the strip the flight paths use, about a third of the screen instead of all of it. Kiosk Satellite copies every overlay frame in full, so this is roughly three times less work per frame. The first screensaver after a start still uses the whole screen while Flyover learns the kiosk's size.
+
 ## 1.2.0
 
 - **The ISS**: with Home Assistant's International Space Station (ISS) integration, the station crosses the screen whenever it is above your horizon, labelled with how high it stands (`ISS · 42°`). Settings **ISS sensor** and **ISS minimum height**.

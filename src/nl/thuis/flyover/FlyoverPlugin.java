@@ -43,6 +43,10 @@ public final class FlyoverPlugin implements KioskPlugin {
     private String screensaverView;
     private boolean nowPlayingFull;
     private boolean overlayShown;
+    /** The kiosk's height in dp, learned from the first overlay; 0 until then (that one is full screen). */
+    private volatile float screenHeightDp;
+    /** The strip the current overlay covers, {top, height} in dp, or null for full screen. */
+    private int[] shownBand;
     private String haProblem;
 
     @Override public void start(PluginHost host, Map<String, Object> settings) {
@@ -173,12 +177,20 @@ public final class FlyoverPlugin implements KioskPlugin {
     private void refreshOverlay() {
         if (host == null) return;
         boolean want = screensaverActive && viewAllowed() && !nowPlayingFull;
+        int[] band = screenHeightDp > 0 ? config.band(screenHeightDp) : null;
+        if (want && overlayShown && !java.util.Arrays.equals(band, shownBand)) {
+            safe(() -> host.hideOverlay(OVERLAY));   // size or height changed: rebuild it on the new strip
+            overlayShown = false;
+        }
         if (want && !overlayShown) {
-            OverlaySpec spec = OverlaySpec.fullScreen().onTop(true).touchable(false).closeOnBack(false);
+            OverlaySpec spec = band == null ? OverlaySpec.fullScreen()
+                : OverlaySpec.at(OverlaySpec.TOP).size(OverlaySpec.FILL, band[1]).inset(0, band[0], 0, 0);
+            spec = spec.onTop(true).touchable(false).closeOnBack(false);
             try { spec = spec.enter(OverlaySpec.FADE).exit(OverlaySpec.FADE).transitionDuration(400); } catch (LinkageError older) {}
             try {
-                host.showOverlay(OVERLAY, spec, new Factory());
+                host.showOverlay(OVERLAY, spec, new Factory(band == null ? 0 : band[0]));
                 overlayShown = true;
+                shownBand = band;
             } catch (UnsupportedOperationException older) {
                 haProblem = "This Kiosk Satellite version has no native overlays. Update the app.";
             } catch (IllegalStateException | IllegalArgumentException busy) {
@@ -191,6 +203,11 @@ public final class FlyoverPlugin implements KioskPlugin {
         report();
     }
 
+    /** Called with the kiosk's size once the first overlay exists; later overlays then cover only the flight strip. */
+    void learnScreenHeight(float dp) {
+        if (dp > 0 && Math.abs(dp - screenHeightDp) > 1) screenHeightDp = dp;
+    }
+
     private void publish() {
         sky.set(new Sky(tracks, night, config));
         SkyView v = view.get();
@@ -198,8 +215,14 @@ public final class FlyoverPlugin implements KioskPlugin {
     }
 
     private final class Factory implements OverlayFactory {
+        private final float bandTopDp;
+        Factory(float bandTopDp) { this.bandTopDp = bandTopDp; }
+
         @Override public View create(Context context, KsTheme theme) {
-            SkyView v = new SkyView(context, sky, theme.typeface(500));
+            android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+            float screenDp = dm.heightPixels / dm.density;   // density includes KS's Scale UI, like OverlaySpec dp
+            learnScreenHeight(screenDp);
+            SkyView v = new SkyView(context, sky, theme.typeface(500), bandTopDp, screenDp);
             view = new WeakReference<>(v);
             return v;
         }

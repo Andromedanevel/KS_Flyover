@@ -72,6 +72,21 @@ final class Config {
     /** The longest cycle any shape can have; a plane that left the area is kept this long to finish its pass. */
     long longestCycleMs() { return (long) (crossingSeconds * 1000L * Shapes.MAX_SLOWNESS) + pauseSeconds * 1000L; }
 
+    /**
+     * The strip of screen the flight paths use, as {top, height} in dp, for a kiosk this many dp tall. The overlay
+     * covers only this strip: KS copies every overlay frame in full, so a strip is far cheaper than the whole screen.
+     * It holds the ISS lane, both plane lanes, the slight climb, the largest silhouette and the label, with a margin.
+     */
+    int[] band(float screenHeightDp) {
+        float baseH = sizeDp * Shapes.H / Shapes.W;
+        float laneTop = screenHeightDp * heightPercent / 100f;
+        float issTop = Math.max(screenHeightDp * 0.04f, laneTop - baseH * 2.4f);
+        float top = Math.max(0f, Math.min(issTop, laneTop) - screenHeightDp * 0.04f - baseH - 12f);
+        float bottom = Math.min(screenHeightDp, laneTop + baseH * 2.4f + baseH * 2.4f + 12f);
+        int t = (int) Math.floor(top);
+        return new int[] {t, Math.max(1, (int) Math.ceil(bottom) - t)};
+    }
+
     /** Whether the HA template needs to be subscribed again for this change. */
     boolean sameQuery(Config other) {
         return other != null && flightsEntity.equals(other.flightsEntity)

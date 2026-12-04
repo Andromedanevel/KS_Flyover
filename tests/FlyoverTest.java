@@ -145,6 +145,19 @@ public final class FlyoverTest {
         assert it.size() == 3 : "the ISS does not take a plane's lane";
         for (Sky.Track tk : it) assert tk.flight.isIss() ? tk.lane == Sky.ISS_LANE : tk.lane >= 0;
 
+        // ---- flight strip ----
+        Config band = new Config(map());   // height 28 %, size 64 dp
+        int[] b = band.band(800f);
+        float baseH = 64f * 44f / 120f;
+        assert b[0] >= 0 && b[0] + b[1] <= 800;
+        assert b[0] <= 800 * 0.28f - baseH * 2.4f - 800 * 0.04f - baseH : "room for the ISS lane and the climb";
+        assert b[0] + b[1] >= 800 * 0.28f + baseH * 2.4f + baseH * 1.5f + 5 : "room for the second lane and labels";
+        assert b[1] < 800 * 0.4f : "much smaller than the screen: " + b[1];
+        int[] top = new Config(map("height", 5)).band(800f);
+        assert top[0] == 0;
+        int[] big = new Config(map("height", 85, "size", 160)).band(800f);
+        assert big[0] + big[1] <= 800 && big[1] >= 1;
+
         // ---- lifecycle ----
         Host host = new Host();
         FlyoverPlugin plugin = new FlyoverPlugin();
@@ -187,6 +200,16 @@ public final class FlyoverTest {
         assert host.overlay == null;
         plugin.onEvent("ks.screensaver.appearance", map("view", "weather", "nowPlaying", true, "nowPlayingShared", true));
         assert "planes".equals(host.overlay) && host.shows == 2;
+
+        // Once the kiosk's height is known, the overlay covers only the flight strip.
+        plugin.learnScreenHeight(800f);
+        plugin.onEvent("ks.screensaver.appearance", map("view", "weather", "nowPlaying", false));
+        assert "planes".equals(host.overlay) && host.shows == 3 : "rebuilt on the strip";
+        int[] strip = new Config(map()).band(800f);
+        assert host.spec.width() == OverlaySpec.FILL && host.spec.height() == strip[1] && host.spec.insetTop() == strip[0];
+        assert host.spec.onTop() && !host.spec.touchable();
+        plugin.onEvent("ks.screensaver.appearance", map("view", "weather", "nowPlaying", false));
+        assert host.shows == 3 : "not rebuilt while nothing changed";
 
         // Screensaver gone: overlay gone.
         plugin.onEvent("ks.screensaver.state", map("active", false));

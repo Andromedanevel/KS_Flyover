@@ -73,8 +73,13 @@ final class SkyView extends View {
     /** Wall clock minus the monotonic clock, so vsync times map onto the plugin's wall-clock timeline. */
     private long wallOffsetMs = System.currentTimeMillis() - System.nanoTime() / 1_000_000L;
 
-    SkyView(Context context, AtomicReference<Sky> sky, Typeface typeface) {
+    /** Where this view sits: its top on the kiosk and the kiosk's height, in dp. A full-screen view has top 0. */
+    private final float bandTopDp, screenHeightDp;
+
+    SkyView(Context context, AtomicReference<Sky> sky, Typeface typeface, float bandTopDp, float screenHeightDp) {
         super(context);
+        this.bandTopDp = bandTopDp;
+        this.screenHeightDp = screenHeightDp;
         this.sky = sky;
         this.typeface = typeface;
         this.density = context.getResources().getDisplayMetrics().density;
@@ -159,8 +164,11 @@ final class SkyView extends View {
             float travel = getWidth() + sp.bitmap.getWidth();
             float left = ltr ? -sp.bitmap.getWidth() + travel * p : getWidth() - travel * p;
             // The ISS flies in its own lane above the planes, but never off the top of the screen.
-            float laneTop = Math.max(getHeight() * 0.04f, getHeight() * c.heightPercent / 100f + t.lane * baseH * 2.4f);
-            float centre = laneTop + baseH / 2f - p * getHeight() * 0.04f;   // a slight climb across the screen
+            // Positions are worked out on the whole kiosk, then moved into this strip.
+            float screenH = screenHeightDp > 0 ? screenHeightDp * density : getHeight();
+            float laneTop = Math.max(screenH * 0.04f, screenH * c.heightPercent / 100f + t.lane * baseH * 2.4f)
+                - bandTopDp * density;
+            float centre = laneTop + baseH / 2f - p * screenH * 0.04f;   // a slight climb across the screen
             float top = centre - H * scale / 2f;
 
             canvas.drawBitmap(sp.bitmap, left, top - sp.planeTop, blit);
